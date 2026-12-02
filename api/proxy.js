@@ -1,3 +1,9 @@
+export const config = {
+  api: {
+    bodyParser: false, // Critical: Prevent Vercel from mangling or dropping raw POST bytes
+  },
+};
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -12,25 +18,25 @@ export default async function handler(req, res) {
     return res.status(400).send("Missing target url");
   }
 
-  // Re-encode POST form body if Vercel parsed it
-  let body;
-  if (req.method !== "GET" && req.method !== "HEAD" && req.body) {
-    body =
-      typeof req.body === "string"
-        ? req.body
-        : new URLSearchParams(req.body).toString();
+  // Read the exact raw bytes sent by the WASM client
+  let rawBody;
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(chunk);
+    }
+    rawBody = Buffer.concat(chunks);
   }
 
   try {
     const upstream = await fetch(target, {
       method: req.method,
       headers: {
-        "Content-Type":
-          req.headers["content-type"] || "application/x-www-form-urlencoded",
+        "Content-Type": "application/x-www-form-urlencoded",
         "Accept": "*/*",
         "User-Agent": "",
       },
-      body,
+      body: rawBody && rawBody.length > 0 ? rawBody : undefined,
     });
 
     const buffer = Buffer.from(await upstream.arrayBuffer());
